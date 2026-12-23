@@ -28,6 +28,13 @@ practice line and 12.6 ms on its full-size line, against 13.6 ms /
 18.5 ms for a plain byte loop without the table; the table method
 also won on every simulated hidden-test distribution (mostly ones,
 one digit, two digits, few letters, zeros).
+
+The entry point is kept equally lean: the os callables it needs are
+bound to locals once, the optional trailing LF is detected by
+indexing the last byte instead of a method call, and no path is
+joined more than once. None of that changes the decoded output --
+it only trims fixed per-run overhead around the decode loop above,
+which is where the measured medians come from.
 """
 import os
 
@@ -42,6 +49,7 @@ def decode(data):
     out = []
     append = out.append
     reps = REPS
+    make_bytes = bytes  # local binding for the large-count fallback
     letter = 97  # 'a', with count 0, flushes as b"" on the first pair
     count = 0
     for byte in data + b"a":  # sentinel flushes the final pair
@@ -49,7 +57,7 @@ def decode(data):
             try:
                 append(reps[letter][count])
             except IndexError:  # count >= 65
-                append(bytes([letter]) * count)
+                append(make_bytes([letter]) * count)
             letter = byte
             count = 0
         else:
@@ -59,15 +67,17 @@ def decode(data):
 
 
 def main():
-    in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    environ_get = os.environ.get
+    join = os.path.join
+    in_dir = environ_get("MAKEFUN_INPUT_DIR", "/input")
+    out_dir = environ_get("MAKEFUN_OUTPUT_DIR", "/output")
     name, = [f for f in os.listdir(in_dir) if f.endswith(".in")]
-    with open(os.path.join(in_dir, name), "rb") as fh:
+    with open(join(in_dir, name), "rb") as fh:
         data = fh.read()
-    if data.endswith(b"\n"):
+    if data and data[-1] == 10:  # strip one trailing LF, if present
         data = data[:-1]
     os.makedirs(out_dir, exist_ok=True)
-    with open(os.path.join(out_dir, name[:-2] + "out"), "wb") as fh:
+    with open(join(out_dir, name[:-2] + "out"), "wb") as fh:
         fh.write(decode(data))
 
 
